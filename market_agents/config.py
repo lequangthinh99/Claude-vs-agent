@@ -57,10 +57,10 @@ class Settings:
     provider: str = field(default_factory=_default_provider)
     explicit_provider: str = field(default_factory=lambda: os.getenv("MARKET_AGENTS_PROVIDER", "").strip().lower())
     claude_model: str = field(default_factory=lambda: os.getenv("MARKET_AGENTS_MODEL", "claude-opus-5-5"))
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "") or "gemini-3.8-flash")
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "") or "gemini-3.5-flash-lite")
     gemini_fallback_models: list[str] = field(
         default_factory=lambda: _list(
-            os.getenv("GEMINI_FALLBACK_MODELS", "") or "gemini-3.5-flash-lite,gemini-3.5-flash"
+            os.getenv("GEMINI_FALLBACK_MODELS", "") or "gemini-3.8-flash,gemini-3.5-flash"
         )
     )
     gemini_api_key: str = field(default_factory=_gemini_key)

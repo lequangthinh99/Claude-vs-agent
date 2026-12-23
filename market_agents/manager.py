@@ -74,7 +74,7 @@ QUY TẮC BẮT BUỘC:
 - KHÔNG nhắc tới ngày giờ công bố lịch sự kiện trong phần tóm tắt, không tự quy đổi đơn vị/tiền tệ."""
 
 LEAN_PREVIEW_CHARS = 1200
-LEAN_PREVIOUS_REPORT_CHARS = 1500
+LEAN_PREVIOUS_REPORT_CHARS = 900
 DISCLAIMER = "_Báo cáo do hệ thống AI tạo, chỉ mang tính tham khảo, không phải khuyến nghị đầu tư._"
 
 _INSTRUCTIONS_SCHEMA = {
@@ -260,11 +260,12 @@ class ManagerAgent:
         self.strategist = build_strategist(lean)
         self.critic = build_critic(lean)
 
-    def _evidence(self, session: Session, ws: Workspace) -> str:
+    def _evidence(self, session: Session, ws: Workspace, include_tech: bool = True, include_flows: bool = True) -> str:
         """Dữ liệu đưa cho Phân tích / Nhận định. Ở chế độ gọn có dữ liệu tự động, Thu thập chỉ
         trả về tin đã chọn lọc, nên phải kèm thêm các bảng giá, kỹ thuật, dòng tiền và lịch do code dựng."""
         if self.lean and session.data:
-            return f"{datafeeds.render_tables(session.data)}\n\n### Tin chính (đã chọn lọc)\n{ws.collector}"
+            tables = datafeeds.render_tables(session.data, include_tech=include_tech, include_flows=include_flows)
+            return f"{tables}\n\n### Tin chính (đã chọn lọc)\n{ws.collector}"
         return ws.collector or ""
 
     def _for_manager(self, text: str, limit: int = LEAN_PREVIEW_CHARS) -> str:
@@ -286,7 +287,11 @@ class ManagerAgent:
         return report
 
     def _run_collector(self, session: Session, ws: Workspace, instructions: str) -> str:
-        feed = session.market_data or "(Không có dữ liệu tự động.)"
+        # Chế độ gọn đã có dữ liệu có cấu trúc: Thu thập chỉ lọc tin RSS nên không cần gửi lại bảng giá/kỹ thuật/dòng tiền.
+        if self.lean and session.data:
+            feed = datafeeds.render_news(session.data)
+        else:
+            feed = session.market_data or "(Không có dữ liệu tự động.)"
         prompt = (
             f"{session.context()}\n\n"
             f"<du_lieu_tu_dong>\n{feed}\n</du_lieu_tu_dong>\n\n"
@@ -305,7 +310,7 @@ class ManagerAgent:
             prev = prev[:LEAN_PREVIOUS_REPORT_CHARS] + "\n…(chỉ trích phần đầu)"
         prompt = (
             f"{session.context()}\n\n"
-            f"<du_lieu_thu_thap>\n{self._evidence(session, ws)}\n</du_lieu_thu_thap>\n\n"
+            f"<du_lieu_thu_thap>\n{self._evidence(session, ws, include_tech=not self.lean)}\n</du_lieu_thu_thap>\n\n"
             f"<bao_cao_ky_truoc>\n{prev}\n</bao_cao_ky_truoc>\n\n"
             f"Chỉ dẫn từ Agent Quản lý:\n{instructions}"
         )
@@ -317,7 +322,7 @@ class ManagerAgent:
             raise AgentError("Cần có kết quả Thu thập và Phân tích trước khi Nhận định.")
         parts = [
             session.context(),
-            f"<du_lieu_thu_thap>\n{self._evidence(session, ws)}\n</du_lieu_thu_thap>",
+            f"<du_lieu_thu_thap>\n{self._evidence(session, ws, include_flows=not self.lean)}\n</du_lieu_thu_thap>",
             f"<phan_tich_tac_dong>\n{ws.analyst}\n</phan_tich_tac_dong>",
         ]
         if session.feedback:

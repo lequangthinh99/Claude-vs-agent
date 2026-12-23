@@ -709,13 +709,15 @@ def render_calendar(data: MarketData) -> list[str]:
     return lines
 
 
-def render_tables(data: MarketData) -> str:
+def render_tables(data: MarketData, include_tech: bool = True, include_flows: bool = True) -> str:
     """Giá + kỹ thuật + dòng tiền + tâm lý crypto + lịch kinh tế (không kèm tin) cho agent đọc."""
     lines = [f"Dữ liệu tự động lấy lúc {data.now:%d/%m/%Y %H:%M} (giờ VN).", "",
              "### Giá thị trường (Yahoo Finance; VN-Index/VN30: DNSE)"]
     lines += render_prices(data) or ["(Không lấy được dữ liệu giá.)"]
-    lines += quant.render_technicals(data.technicals)
-    lines += render_flows(data.flows)
+    if include_tech:
+        lines += quant.render_technicals(data.technicals)
+    if include_flows:
+        lines += render_flows(data.flows)
     lines += render_crypto_sentiment(data.crypto_sentiment)
     lines += ["", f"### Lịch kinh tế {CALENDAR_HOURS} giờ tới (ForexFactory; 🔴 quan trọng cao, 🟠 trung bình)"]
     if data.events:

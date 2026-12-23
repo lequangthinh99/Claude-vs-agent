@@ -165,7 +165,7 @@ def test_lean_mode_keeps_manager_context_small_and_assembles_report():
     assert len(json.dumps(mgr_calls[0], ensure_ascii=False)) < 12000
     assert mgr_calls[0]["max_tokens"] == 1500
     ana = next(c for c in http.calls if ANA in c["messages"][0]["content"])
-    assert ana["max_tokens"] == 1600 and "P" * 1600 not in ana["messages"][1]["content"]
+    assert ana["max_tokens"] == 1250 and "P" * 1000 not in ana["messages"][1]["content"]
 
 
 def test_wait_uses_retry_hint():

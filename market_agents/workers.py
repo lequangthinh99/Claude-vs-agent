@@ -241,7 +241,7 @@ def build_analyst(lean: bool = False) -> Agent:
         name="Phân tích",
         system=ANALYST_SYSTEM_TEMPLATE.format(skill=load_financial_skill()) + STYLE_GUIDE,
         effort="high",
-    ), lean, max_tokens=1600)  # có thêm mục dòng tiền
+    ), lean, max_tokens=1250)  # vừa đủ mục dòng tiền và nằm gọn dưới 8.000 TPM của Groq
 
 
 def build_strategist(lean: bool = False) -> Agent:

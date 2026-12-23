@@ -69,7 +69,7 @@ Mỗi bản tin được lưu vào `reports/` và bản gần nhất được đ
 | | Groq (gpt-oss-120b) | OpenRouter (`:free`) | Gemini Flash | Claude |
 |---|---|---|---|---|
 | Chi phí | Miễn phí (~8.000 TPM) | Miễn phí (`:free`) | Có gói miễn phí | Trả phí theo token |
-| Model mặc định | `openai/gpt-oss-120b` → `qwen3.8-27b` | `gemma-4-31b:free` → `gemma-4-26b:free` → `glm-5.3:free` | `gemini-3.8-flash` → `gemini-3.5-flash-lite` | `claude-opus-5-5` |
+| Model mặc định | `openai/gpt-oss-120b` → `qwen3.8-27b` | `gemma-4-31b:free` → `gemma-4-26b:free` → `glm-5.3:free` | `gemini-3.5-flash-lite` → `gemini-3.8-flash` | `claude-opus-5-5` |
 | Tìm web | Dùng dữ liệu + kỹ thuật từ code | Dùng dữ liệu + kỹ thuật từ code | Google Search (tự bỏ nếu 429) | Web search + đọc trang |
 | Key | `GROQ_API_KEY` | `OPENROUTER_API_KEY` | `GEMINI_API_KEY` | `ANTHROPIC_API_KEY` |
 
