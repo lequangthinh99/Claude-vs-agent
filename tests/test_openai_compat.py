@@ -361,7 +361,7 @@ def test_openrouter_backend_and_empty_content_fallback(monkeypatch):
     orr = OpenRouterBackend("or_tok", "thinking-empty", ["llama:free"], post=post, sleep=lambda _: None)
     assert orr.run(Agent(name="x", system="X", max_tokens=1200), "hi").text == "OK từ llama:free"
     assert seen[0][0] == OPENROUTER_API_URL and "HTTP-Referer" in seen[0][1]
-    assert seen[0][2]["reasoning"]["exclude"] is True and seen[0][2]["max_tokens"] == 3500
+    assert seen[0][2]["reasoning"]["exclude"] is True and seen[0][2]["max_tokens"] == 4096
     assert [s[2]["model"] for s in seen] == ["thinking-empty", "llama:free"]
 
     for var in ("MARKET_AGENTS_PROVIDER", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",

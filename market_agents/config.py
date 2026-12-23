@@ -72,12 +72,12 @@ class Settings:
     )
     openrouter_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", ""))
     openrouter_model: str = field(
-        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "") or "meta-llama/llama-3.3-70b-instruct:free"
+        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "") or "google/gemma-4-31b-it:free"
     )
     openrouter_fallback_models: list[str] = field(
         default_factory=lambda: _list(
             os.getenv("OPENROUTER_FALLBACK_MODELS", "")
-            or "google/gemma-3-27b-it:free,openrouter/free"
+            or "google/gemma-4-26b-a4b-it:free,z-ai/glm-5.3:free,openrouter/free"
         )
     )
     timezone: ZoneInfo = field(

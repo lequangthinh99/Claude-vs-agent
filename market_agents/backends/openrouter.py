@@ -18,11 +18,11 @@ class OpenRouterBackend(OpenAICompatBackend):
 
     def _body(self, agent, messages):
         body = super()._body(agent, messages)
-        # Một số model :free (vd Nemotron/Qwen thinking) ăn sạch max_tokens vào reasoning;
-        # tắt/hạ reasoning và nới trần output để luôn còn chỗ cho nội dung chính.
+        # Một số model :free (vd Nemotron/GLM thinking) dùng token cho reasoning;
+        # giữ reasoning thấp và đủ trần output để không bị trả content rỗng.
         body["reasoning"] = {"effort": "low", "exclude": True}
-        if "max_tokens" in body and body["max_tokens"] < 3500:
-            body["max_tokens"] = 3500
+        if "max_tokens" in body and body["max_tokens"] < 4096:
+            body["max_tokens"] = 4096
         return body
 
     @classmethod
