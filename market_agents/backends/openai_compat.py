@@ -188,7 +188,9 @@ class OpenAICompatBackend:
                 log.warning("[%s] chạm giới hạn output, kết quả có thể bị cắt", agent.name)
                 result.truncated = True
             if not text:
-                raise AgentError(f"[{agent.name}] {self.label} không trả về nội dung (finish_reason={finish})")
+                raise AgentError(
+                    f"[{agent.name}] {self.label} ({data.get('model', self.model)}) không trả về nội dung (finish_reason={finish})"
+                )
             result.text = text
             log.info("[%s] xong sau %d lượt (model %s, in=%d, out=%d tokens)",
                      agent.name, turn, data.get("model", self.model), result.input_tokens, result.output_tokens)

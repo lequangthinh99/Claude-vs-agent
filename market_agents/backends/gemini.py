@@ -83,7 +83,8 @@ class GeminiBackend:
         max_attempts = 2 if has_fallback else MAX_RETRIES
         delay = 5.0 if has_fallback else 15.0
         search_429 = 0
-        for attempt in range(1, max_attempts + 1):
+        attempt = 0
+        while True:
             try:
                 response = self.client.models.generate_content(
                     model=model, contents=contents, config=config
@@ -106,7 +107,8 @@ class GeminiBackend:
                     self.thinking_supported = False
                     config = config.model_copy(update={"thinking_config": None})
                     continue
-                if exc.code not in RETRY_STATUS or attempt == max_attempts:
+                attempt += 1
+                if exc.code not in RETRY_STATUS or attempt >= max_attempts:
                     raise AgentError(f"[{agent.name}] Gemini ({model}) lỗi {exc.code}: {message}") from exc
                 log.warning("[%s] Gemini %s %s (%s), chờ %.0fs rồi thử lại (%d/%d)",
                             agent.name, model, exc.code, message[:200], delay, attempt, max_attempts)
@@ -115,11 +117,11 @@ class GeminiBackend:
             except Exception as exc:  # noqa: BLE001 - timeout mạng: thử lại
                 if "timeout" not in type(exc).__name__.lower():
                     raise
-                if attempt == max_attempts:
+                attempt += 1
+                if attempt >= max_attempts:
                     raise AgentError(f"[{agent.name}] Gemini ({model}) quá thời gian chờ: {exc}") from exc
                 log.warning("[%s] Gemini (%s) quá thời gian chờ, thử lại (%d/%d)",
                             agent.name, model, attempt, max_attempts)
-        raise AssertionError("unreachable")
 
     def _generate(self, agent: Agent, contents: list, config) -> tuple[Any, Any]:
         """Thử model chính; nếu quá tải (503/504) hoặc không khả dụng (404), chuyển sang model dự phòng."""

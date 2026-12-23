@@ -408,7 +408,9 @@ class ManagerAgent:
                     pass
             return self._finish(session, ws, final)
         except AgentError:
-            log.exception("Quy trình gọn thất bại; ghép báo cáo dự phòng.")
+            if not ws.analyst and not ws.strategist:
+                raise
+            log.exception("Quy trình gọn thất bại giữa chừng; ghép báo cáo dự phòng từ phần đã xong.")
             return self._fallback_report(session, ws, "")
 
     def _run(self, session: Session) -> str:
