@@ -30,12 +30,21 @@ def _http_post(url: str, headers: dict, body: dict, timeout: float) -> tuple[int
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, json.loads(resp.read() or b"{}")
+            raw = resp.read()
+            if not raw:
+                return resp.status, {}
+            try:
+                return resp.status, json.loads(raw)
+            except ValueError:
+                snippet = raw.decode("utf-8", errors="replace").strip()[:200]
+                return resp.status, {"error": {"message": f"Phản hồi không phải JSON (HTTP {resp.status}): {snippet}"}}
     except urllib.error.HTTPError as exc:
+        raw = exc.read()
         try:
-            payload = json.loads(exc.read() or b"{}")
+            payload = json.loads(raw or b"{}")
         except ValueError:
-            payload = {}
+            snippet = raw.decode("utf-8", errors="replace").strip()[:200]
+            payload = {"error": {"message": f"HTTP {exc.code} {exc.reason}: {snippet}".strip()}}
         if not payload:
             payload = {"error": {"message": f"HTTP {exc.code} {exc.reason}"}}
         return exc.code, payload

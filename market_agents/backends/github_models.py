@@ -14,7 +14,10 @@ class GitHubModelsBackend(OpenAICompatBackend):
     key_hint = "GITHUB_MODELS_TOKEN thiếu quyền `models: read` hoặc đã hết hạn"
 
     def _extra_headers(self) -> dict[str, str]:
-        return {"X-GitHub-Api-Version": "2022-11-28"}
+        return {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "GitHubModelsBackend":
