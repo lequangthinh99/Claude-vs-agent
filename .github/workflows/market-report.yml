@@ -18,9 +18,9 @@ on:
         required: false
         default: ""
       provider:
-        description: "Nhà cung cấp AI (auto = Claude > GitHub Models > Groq > OpenRouter > Gemini, tự động dự phòng)"
+        description: "Nhà cung cấp AI (auto = Claude > Groq > OpenRouter > Gemini, tự động dự phòng)"
         type: choice
-        options: [auto, github, groq, openrouter, gemini, claude]
+        options: [auto, groq, openrouter, gemini, claude]
         default: auto
       mode:
         description: "report = tạo bản tin; check-models = kiểm tra model AI (1 request/model); check-feeds = kiểm tra nguồn dữ liệu miễn phí (không gọi AI)"
@@ -44,7 +44,6 @@ on:
 
 permissions:
   contents: write
-  models: read
 
 concurrency:
   group: market-report-${{ github.event.inputs.mode || 'report' }}-${{ github.event.inputs.dry_run == 'yes' && format('dry-{0}', github.event.inputs.provider || 'auto') || 'live' }}
@@ -79,11 +78,8 @@ jobs:
       - name: Chạy hệ thống agent
         if: github.event.inputs.mode != 'check-models' && github.event.inputs.mode != 'check-feeds'
         env:
-          # Tự chọn theo thứ tự: Claude > GitHub Models > Groq > OpenRouter > Gemini
+          # Tự chọn theo thứ tự: Claude > Groq > OpenRouter > Gemini
           # (khi auto có ≥ 2 nguồn sẽ tự động chuyển dự phòng nếu nguồn chính lỗi).
-          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_MODEL: ${{ vars.GITHUB_MODEL }}
-          GITHUB_FALLBACK_MODELS: ${{ vars.GITHUB_FALLBACK_MODELS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
           GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}

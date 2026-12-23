@@ -1,5 +1,5 @@
 """Chọn nhà cung cấp AI theo biến môi trường MARKET_AGENTS_PROVIDER
-(claude | github | groq | openrouter | gemini)."""
+(claude | groq | openrouter | gemini)."""
 from __future__ import annotations
 
 from ..config import Settings
@@ -12,10 +12,6 @@ def _make_one(provider: str, settings: Settings) -> Backend:
         from .gemini import GeminiBackend
 
         return GeminiBackend.from_settings(settings)
-    if provider == "github":
-        from .github_models import GitHubModelsBackend
-
-        return GitHubModelsBackend.from_settings(settings)
     if provider == "groq":
         from .groq import GroqBackend
 
@@ -29,7 +25,7 @@ def _make_one(provider: str, settings: Settings) -> Backend:
 
         return ClaudeBackend.from_settings(settings)
     raise ValueError(
-        f"MARKET_AGENTS_PROVIDER không hợp lệ: {provider!r} (claude | github | groq | openrouter | gemini)"
+        f"MARKET_AGENTS_PROVIDER không hợp lệ: {provider!r} (claude | groq | openrouter | gemini)"
     )
 
 

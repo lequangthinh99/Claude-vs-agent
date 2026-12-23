@@ -94,7 +94,14 @@ class OpenAICompatBackend:
                 status, data = 0, {"error": {"message": f"lỗi mạng: {exc}"}}
             error = data.get("error") if isinstance(data, dict) else None
             if status == 200 and not error and data.get("choices"):
-                return data
+                msg = (data["choices"][0] or {}).get("message") or {}
+                if (msg.get("content") or "").strip() or msg.get("tool_calls"):
+                    return data
+                finish = data["choices"][0].get("finish_reason")
+                raise AgentError(
+                    f"[{agent.name}] {self.label} ({data.get('model', body.get('model'))}) "
+                    f"không trả về nội dung (finish_reason={finish})"
+                )
             code = (error or {}).get("code", status) if isinstance(error, dict) else status
             message = (error or {}).get("message", "") if isinstance(error, dict) else str(error)
             meta = (error or {}).get("metadata") if isinstance(error, dict) else None

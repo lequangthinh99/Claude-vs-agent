@@ -346,33 +346,27 @@ def test_yield_change_is_shown_in_points():
     assert "- **Lợi suất US 10Y (%):** 4.983 (+0.12 điểm %)" in render_price_list(data)
 
 
-def test_github_models_and_openrouter_backends(monkeypatch):
-    from market_agents.backends.github_models import GITHUB_MODELS_API_URL, GitHubModelsBackend
+def test_openrouter_backend_and_empty_content_fallback(monkeypatch):
     from market_agents.backends.openrouter import OPENROUTER_API_URL, OpenRouterBackend
 
     seen = []
 
     def post(url, headers, body, timeout):
         seen.append((url, headers, body))
-        return text("OK")
+        if body["model"] == "thinking-empty":
+            return 200, {"model": "thinking-empty", "choices": [
+                {"message": {"role": "assistant", "content": ""}, "finish_reason": "length"}]}
+        return text("OK từ " + body["model"])
 
-    gh = GitHubModelsBackend("gh_tok", "openai/gpt-4.1", ["openai/gpt-4.1-mini"], post=post)
-    assert gh.run(Agent(name="x", system="X"), "hi").text == "OK"
-    assert seen[0][0] == GITHUB_MODELS_API_URL and "X-GitHub-Api-Version" in seen[0][1]
-
-    orr = OpenRouterBackend("or_tok", "openrouter/free", post=post)
-    assert orr.run(Agent(name="x", system="X"), "hi").text == "OK"
-    assert seen[1][0] == OPENROUTER_API_URL and "HTTP-Referer" in seen[1][1]
+    orr = OpenRouterBackend("or_tok", "thinking-empty", ["llama:free"], post=post, sleep=lambda _: None)
+    assert orr.run(Agent(name="x", system="X", max_tokens=1200), "hi").text == "OK từ llama:free"
+    assert seen[0][0] == OPENROUTER_API_URL and "HTTP-Referer" in seen[0][1]
+    assert seen[0][2]["reasoning"]["exclude"] is True and seen[0][2]["max_tokens"] == 3500
+    assert [s[2]["model"] for s in seen] == ["thinking-empty", "llama:free"]
 
     for var in ("MARKET_AGENTS_PROVIDER", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
-                "GITHUB_MODELS_TOKEN", "OPENROUTER_API_KEY"):
+                "OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("GITHUB_MODELS_TOKEN", "tok")
-    s_gh = Settings()
-    assert s_gh.provider == "github" and s_gh.lean is True
-    assert isinstance(make_backend(s_gh), GitHubModelsBackend)
-
-    monkeypatch.delenv("GITHUB_MODELS_TOKEN", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "or_k")
     s_or = Settings()
     assert s_or.provider == "openrouter" and s_or.lean is True

@@ -10,15 +10,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _default_provider() -> str:
-    """Tự chọn theo key có sẵn: Claude > GitHub Models > Groq > OpenRouter > Gemini
+    """Tự chọn theo key có sẵn: Claude > Groq > OpenRouter > Gemini
     (trừ khi chỉ định MARKET_AGENTS_PROVIDER)."""
     explicit = os.getenv("MARKET_AGENTS_PROVIDER", "").strip().lower()
     if explicit:
         return explicit
     if os.getenv("ANTHROPIC_API_KEY"):
         return "claude"
-    if os.getenv("GITHUB_MODELS_TOKEN"):
-        return "github"
     if os.getenv("GROQ_API_KEY"):
         return "groq"
     if os.getenv("OPENROUTER_API_KEY"):
@@ -40,7 +38,7 @@ def _gemini_key() -> str:
 class Settings:
     @property
     def lean(self) -> bool:
-        return self.lean_mode if self.lean_mode is not None else self.provider in ("groq", "github", "openrouter")
+        return self.lean_mode if self.lean_mode is not None else self.provider in ("groq", "openrouter")
 
     @property
     def available_providers(self) -> list[str]:
@@ -48,8 +46,6 @@ class Settings:
         out: list[str] = []
         if os.getenv("ANTHROPIC_API_KEY"):
             out.append("claude")
-        if self.github_models_token:
-            out.append("github")
         if self.groq_api_key:
             out.append("groq")
         if self.openrouter_api_key:
@@ -68,13 +64,6 @@ class Settings:
         )
     )
     gemini_api_key: str = field(default_factory=_gemini_key)
-    github_models_token: str = field(default_factory=lambda: os.getenv("GITHUB_MODELS_TOKEN", ""))
-    github_model: str = field(default_factory=lambda: os.getenv("GITHUB_MODEL", "") or "openai/gpt-4.1")
-    github_fallback_models: list[str] = field(
-        default_factory=lambda: _list(
-            os.getenv("GITHUB_FALLBACK_MODELS", "") or "openai/gpt-4.1-mini,openai/gpt-4o-mini"
-        )
-    )
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
     # Đã kiểm tra (check-models, 01/11/2026): 3 model dưới đây trả lời + gọi tool được trên Groq.
     groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL", "") or "openai/gpt-oss-120b")
@@ -82,11 +71,13 @@ class Settings:
         default_factory=lambda: _list(os.getenv("GROQ_FALLBACK_MODELS", "") or "qwen/qwen3.8-27b,openai/gpt-oss-20b")
     )
     openrouter_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY", ""))
-    openrouter_model: str = field(default_factory=lambda: os.getenv("OPENROUTER_MODEL", "") or "openrouter/free")
+    openrouter_model: str = field(
+        default_factory=lambda: os.getenv("OPENROUTER_MODEL", "") or "meta-llama/llama-3.3-70b-instruct:free"
+    )
     openrouter_fallback_models: list[str] = field(
         default_factory=lambda: _list(
             os.getenv("OPENROUTER_FALLBACK_MODELS", "")
-            or "meta-llama/llama-3.3-70b-instruct:free,google/gemma-3-27b-it:free"
+            or "google/gemma-3-27b-it:free,openrouter/free"
         )
     )
     timezone: ZoneInfo = field(

@@ -66,17 +66,17 @@ Mỗi bản tin được lưu vào `reports/` và bản gần nhất được đ
 
 ## Chọn nhà cung cấp AI
 
-| | GitHub Models | Groq (gpt-oss-120b) | OpenRouter (`:free`) | Gemini Flash | Claude |
-|---|---|---|---|---|---|
-| Chi phí | Miễn phí (chạy sẵn trên Actions bằng `models: read`) | Miễn phí (~8.000 TPM) | Miễn phí (`openrouter/free`) | Có gói miễn phí | Trả phí theo token |
-| Model mặc định | `openai/gpt-4.1` → `gpt-4.1-mini` | `openai/gpt-oss-120b` → `qwen3.8-27b` | `openrouter/free` → `llama-3.3-70b:free` | `gemini-3.8-flash` → `gemini-3.5-flash-lite` | `claude-opus-5-5` |
-| Tìm web | Dùng dữ liệu + kỹ thuật từ code | Dùng dữ liệu + kỹ thuật từ code | Dùng dữ liệu + kỹ thuật từ code | Google Search (tự bỏ nếu 429) | Web search + đọc trang |
-| Key | `GITHUB_MODELS_TOKEN` (tự động trên Actions) | `GROQ_API_KEY` | `OPENROUTER_API_KEY` | `GEMINI_API_KEY` | `ANTHROPIC_API_KEY` |
+| | Groq (gpt-oss-120b) | OpenRouter (`:free`) | Gemini Flash | Claude |
+|---|---|---|---|---|
+| Chi phí | Miễn phí (~8.000 TPM) | Miễn phí (`:free`) | Có gói miễn phí | Trả phí theo token |
+| Model mặc định | `openai/gpt-oss-120b` → `qwen3.8-27b` | `llama-3.3-70b:free` → `gemma-3-27b:free` → `openrouter/free` | `gemini-3.8-flash` → `gemini-3.5-flash-lite` | `claude-opus-5-5` |
+| Tìm web | Dùng dữ liệu + kỹ thuật từ code | Dùng dữ liệu + kỹ thuật từ code | Google Search (tự bỏ nếu 429) | Web search + đọc trang |
+| Key | `GROQ_API_KEY` | `OPENROUTER_API_KEY` | `GEMINI_API_KEY` | `ANTHROPIC_API_KEY` |
 
-Với `github`, `groq`, `openrouter`, hệ thống tự bật **chế độ gọn** (pipeline 5 lượt, bảng giá/lịch/kỹ thuật do code dựng).
-Khi không chỉ định cứng `MARKET_AGENTS_PROVIDER`, hệ thống chọn theo thứ tự **Claude > GitHub Models > Groq > OpenRouter > Gemini** và **tự động chuyển sang nhà cung cấp dự phòng kế tiếp** (`FallbackBackend`) nếu nguồn chính lỗi hoặc hết hạn mức.
+Với `groq` và `openrouter`, hệ thống tự bật **chế độ gọn** (pipeline 5 lượt, bảng giá/lịch/kỹ thuật do code dựng).
+Khi không chỉ định cứng `MARKET_AGENTS_PROVIDER`, hệ thống chọn theo thứ tự **Claude > Groq > OpenRouter > Gemini** và **tự động chuyển sang nhà cung cấp dự phòng kế tiếp** (`FallbackBackend`) nếu nguồn chính lỗi hoặc hết hạn mức.
 
-Muốn chỉ định cố định 1 nhà cung cấp thì đặt biến `MARKET_AGENTS_PROVIDER=github`, `groq`, `openrouter`, `gemini` hoặc `claude`. Kiểm tra an toàn không gửi Telegram bằng `Actions → Run workflow → dry_run: yes`.
+Muốn chỉ định cố định 1 nhà cung cấp thì đặt biến `MARKET_AGENTS_PROVIDER=groq`, `openrouter`, `gemini` hoặc `claude`. Kiểm tra an toàn không gửi Telegram bằng `Actions → Run workflow → dry_run: yes`.
 
 ## Cách 1 — Chạy tự động bằng GitHub Actions (khuyên dùng, không cần máy chủ)
 
