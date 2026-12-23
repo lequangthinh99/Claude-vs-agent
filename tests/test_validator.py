@@ -75,6 +75,7 @@ def test_validate_summary_prices_detects_old_gold_and_btc():
 
     good_summary = (
         "## 📌 Tóm tắt nhanh\n"
+        "- **USD (DXY):** tăng lên 106.436 (+0.2%).\n"
         "- **Vàng:** tăng +0.4% quanh 3.622 USD/oz, hỗ trợ 3.580.\n"
         "- **BTC:** dao động quanh 47.191 USD.\n"
     )

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _default_provider() -> str:
-    """Tự chọn theo key có sẵn: Claude > Groq > OpenRouter > Gemini
+    """Tự chọn theo key có sẵn: Claude > Groq > Gemini > OpenRouter
     (trừ khi chỉ định MARKET_AGENTS_PROVIDER)."""
     explicit = os.getenv("MARKET_AGENTS_PROVIDER", "").strip().lower()
     if explicit:
@@ -19,10 +19,10 @@ def _default_provider() -> str:
         return "claude"
     if os.getenv("GROQ_API_KEY"):
         return "groq"
-    if os.getenv("OPENROUTER_API_KEY"):
-        return "openrouter"
     if _gemini_key():
         return "gemini"
+    if os.getenv("OPENROUTER_API_KEY"):
+        return "openrouter"
     return "claude"
 
 
@@ -48,10 +48,10 @@ class Settings:
             out.append("claude")
         if self.groq_api_key:
             out.append("groq")
-        if self.openrouter_api_key:
-            out.append("openrouter")
         if self.gemini_api_key:
             out.append("gemini")
+        if self.openrouter_api_key:
+            out.append("openrouter")
         return out
 
     provider: str = field(default_factory=_default_provider)

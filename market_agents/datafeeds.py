@@ -204,10 +204,12 @@ def parse_yahoo_chart(name: str, symbol: str, payload: dict) -> Quote | None:
         c for c in (((result[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or [])
         if c is not None
     ]
-    prev = meta.get("previousClose") or meta.get("chartPreviousClose")
-    # Với một số cặp ngoại hối (vd CNH=X) Yahoo bỏ trống previousClose hoặc trả về bằng price: fallback closes[-2].
+    prev = meta.get("previousClose")
+    # Không dùng chartPreviousClose (khi range=3mo đó là giá 3 tháng trước!); ưu tiên closes[-2].
     if (prev is None or (len(closes) >= 2 and prev == price and closes[-2] != price)) and len(closes) >= 2:
         prev = closes[-2]
+    if prev is None:
+        prev = meta.get("chartPreviousClose")
     change = (price / prev - 1) * 100 if prev else None
     ts = meta.get("regularMarketTime")
     when = datetime.fromtimestamp(ts, tz=timezone.utc) if ts else None

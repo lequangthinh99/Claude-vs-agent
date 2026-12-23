@@ -61,11 +61,12 @@ def _parse_number(raw: str, ref_price: float) -> float | None:
     # Dạng có nhóm 3 chữ số cách bởi khoảng trắng (vd 24 500)
     if re.fullmatch(r"\d{1,3}(?: \d{3})+", s):
         return float(s.replace(" ", ""))
-    # Dạng có nhóm 3 chữ số cách bởi chấm hoặc phẩy (3.620 hoặc 46,800)
+    # Dạng có nhóm 3 chữ số cách bởi chấm hoặc phẩy (vd Vàng 3.620, BTC 46,800).
+    # Với tài sản < 500 (như DXY 106.436, dầu 88.140), dấu chấm/phẩy trước 3 chữ số là phần thập phân.
     if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", s):
-        return float(s.replace(".", "")) if ref_price >= 50 else float(s)
+        return float(s.replace(".", "")) if ref_price >= 500 else float(s)
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+", s):
-        return float(s.replace(",", "")) if ref_price >= 50 else float(s.replace(",", "."))
+        return float(s.replace(",", "")) if ref_price >= 500 else float(s.replace(",", "."))
     if "," in s and "." in s:
         if s.rfind(",") > s.rfind("."):
             return float(s.replace(".", "").replace(",", "."))

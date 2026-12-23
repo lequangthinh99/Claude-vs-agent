@@ -29,6 +29,13 @@ ATOM = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
 def test_parse_yahoo():
     q = datafeeds.parse_yahoo_chart("Vàng", "GC=F", YAHOO)
     assert q.price == 4100.0 and round(q.change_pct, 2) == 2.5
+    # Khi range=3mo không có previousClose, phải lấy closes[-2] chứ không lấy chartPreviousClose (3 tháng trước).
+    three_mo = {"chart": {"result": [{
+        "meta": {"regularMarketPrice": 106.44, "chartPreviousClose": 100.0},
+        "indicators": {"quote": [{"close": [100.0, 106.0, 106.44]}]},
+    }]}}
+    q2 = datafeeds.parse_yahoo_chart("DXY", "DX-Y.NYB", three_mo)
+    assert round(q2.change_pct, 2) == round((106.44 / 106.0 - 1) * 100, 2)
 
 
 def test_parse_feeds_and_filter(monkeypatch):
