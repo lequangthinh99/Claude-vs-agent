@@ -118,3 +118,40 @@ def test_news_dedupe_and_refs():
     assert datafeeds.resolve_refs("a [T1], b ([T2]) c [T1, T2] d [T99] e", data) == (
         "a ([B](https://b.com/1)), b (C) c ([B](https://b.com/1), C) d e")
     assert datafeeds.resolve_refs("giữ nguyên [T1]", None) == "giữ nguyên"
+    # Ký tự ẩn zero-width & dạng "(theo tin T1)"
+    assert datafeeds.resolve_refs("Tin [\u200bT1] và (theo tin T1)", data) == (
+        "Tin ([B](https://b.com/1)) và ([B](https://b.com/1))")
+
+
+def test_near_duplicate_news_and_weekend_calendar_and_crypto(monkeypatch):
+    t = datetime(2026, 11, 1, 22, 0, tzinfo=timezone.utc)
+    # Hai tiêu đề rất giống nhau về cùng 1 sự kiện -> Jaccard gộp còn 1
+    news = datafeeds.dedupe_news([
+        datafeeds.NewsItem("A", "Oil prices plunge sharply after Middle East tensions ease", "https://a.com/1", t, ""),
+        datafeeds.NewsItem("B", "Oil prices plunge sharply as Middle East tensions ease today", "https://b.com/1", t.replace(hour=21), ""),
+        datafeeds.NewsItem("C", "Bitcoin surges above key resistance on ETF inflows", "https://c.com/1", t.replace(hour=20), ""),
+    ])
+    assert len(news) == 2
+
+    # Cuối tuần (Chủ Nhật) fetch_calendar phải gọi cả thisweek lẫn nextweek
+    sunday = datetime(2026, 11, 8, 12, 0, tzinfo=VN)
+    called_urls = []
+
+    def fake_cal(url):
+        called_urls.append(url)
+        if "nextweek" in url:
+            return json.dumps([{"title": "NFP", "country": "USD", "date": "2026-11-09T08:30:00-05:00",
+                                "impact": "High", "forecast": "180K", "previous": "150K"}]).encode()
+        return b"[]"
+
+    monkeypatch.setattr(datafeeds, "_get", fake_cal)
+    events = datafeeds.fetch_calendar(sunday)
+    assert len(called_urls) == 2 and events and events[0].title == "NFP"
+
+    # Crypto Fear & Greed + Funding Rate
+    assert datafeeds.parse_crypto_fng({"data": [{"value": "28", "value_classification": "Fear"}, {"value": "35"}]}) == (28, "Fear", 35)
+    assert round(datafeeds.parse_btc_funding("binance", {"lastFundingRate": "0.00015"}), 4) == 0.015
+    assert round(datafeeds.parse_btc_funding("okx", {"data": [{"fundingRate": "-0.0002"}]}), 4) == -0.02
+    sent_lines = "\n".join(datafeeds.render_crypto_sentiment(datafeeds.CryptoSentiment(28, "Fear", 35, 0.035)))
+    assert "28/100" in sent_lines and "đòn bẩy long nóng" in sent_lines
+

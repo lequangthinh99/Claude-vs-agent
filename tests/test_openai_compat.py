@@ -135,13 +135,21 @@ def test_groq_client_side_fallback():
     assert models == ["big", "small"]
 
 
+def lean_scripts(summary="## 📌 Tóm tắt nhanh\n- ý chính"):
+    return {
+        MGR: [text(summary)],
+        COL: [text("DỮ LIỆU")],
+        ANA: [text("PHÂN TÍCH")],
+        STR: [text("NHẬN ĐỊNH")],
+    }
+
+
 def test_lean_mode_keeps_manager_context_small_and_assembles_report():
     long = "X" * 5000
-    s = scripts()
+    s = lean_scripts("## 📌 Tóm tắt nhanh\n- ý chính\n_Báo cáo do hệ thống AI tạo, chỉ mang tính tham khảo, không phải khuyến nghị đầu tư._")
     s[COL] = [text("DỮ LIỆU " + long)]
     s[ANA] = [text("PHÂN TÍCH " + long)]
     s[STR] = [text("NHẬN ĐỊNH " + long)]
-    s[MGR][-1] = text("## Tóm tắt nhanh\n- ý chính\n_Báo cáo do hệ thống AI tạo, chỉ mang tính tham khảo, không phải khuyến nghị đầu tư._")
     http = FakeHTTP(s)
     be = GroqBackend("k", "m", post=http, sleep=lambda _: None)
     sess = session()
@@ -151,9 +159,11 @@ def test_lean_mode_keeps_manager_context_small_and_assembles_report():
 
     assert report.startswith("# Bản tin sáng 07:00") and "- ý chính" in report
     assert report.count("X" * 5000) == 3            # bản đầy đủ được ghép vào báo cáo
-    last_mgr = [c for c in http.calls if MGR in c["messages"][0]["content"]][-1]
-    assert len(json.dumps(last_mgr, ensure_ascii=False)) < 12000   # Quản lý chỉ thấy bản rút gọn
-    assert last_mgr["max_tokens"] == 1500
+    mgr_calls = [c for c in http.calls if MGR in c["messages"][0]["content"]]
+    assert len(mgr_calls) == 1                      # chế độ gọn chỉ gọi Quản lý đúng 1 lượt (không tốn 4 lượt tools)
+    assert "tools" not in mgr_calls[0]
+    assert len(json.dumps(mgr_calls[0], ensure_ascii=False)) < 12000
+    assert mgr_calls[0]["max_tokens"] == 1500
     ana = next(c for c in http.calls if ANA in c["messages"][0]["content"])
     assert ana["max_tokens"] == 1600 and "P" * 1600 not in ana["messages"][1]["content"]
 
@@ -184,7 +194,12 @@ def test_flow_section_is_its_own_report_section():
     assert flows == "**Thế giới**\n- **Đang vào:** GLD"
     assert "💸" not in rest and "🧭" in rest and "🌡️" in rest
 
-    s = scripts()
+    # Fallback khi model đổi emoji nhưng vẫn giữ tiêu đề "Dòng tiền"
+    alt_analyst = "### 🧭 Bối cảnh chính\n- a\n### 💰 Dòng tiền thị trường\n- **Đang vào:** SPY"
+    flows_alt, _ = split_section(alt_analyst, "### 💸")
+    assert flows_alt == "- **Đang vào:** SPY"
+
+    s = lean_scripts()
     s[ANA] = [text(analyst)]
     http = FakeHTTP(s)
     report = ManagerAgent(GroqBackend("k", "m", post=http, sleep=lambda _: None), lean=True).run(session())
@@ -205,7 +220,7 @@ def lean_data():
 
 
 def test_lean_report_tables_links_and_calendar_come_from_code():
-    s = scripts()
+    s = lean_scripts()
     s[COL] = [text("### 📰 Tin chính\n**Vĩ mô & NHTW**\n- **Fed giữ lãi suất:** không đổi [T1]\n- **Tin lạ:** x [T9]")]
     s[STR] = [text("| Tài sản | Điểm |\n|---|---|\n| Vàng | +3 |\n- **Lý do:** vàng突破 4.100 [T1]")]
     http = FakeHTTP(s)
@@ -220,6 +235,9 @@ def test_lean_report_tables_links_and_calendar_come_from_code():
     assert report.count("📰 Tin chính") == 1
     order = [report.index(h) for h in ("## 🎯", "## 🧮", "## 📰", "## 💵", "## 📅")]
     assert order == sorted(order)
+    # Quản lý ở chế độ gọn nhận trực tiếp bảng giá thực tế để không bịa giá cũ.
+    mgr_prompt = next(c for c in http.calls if MGR in c["messages"][0]["content"])["messages"][1]["content"]
+    assert "<bang_gia_thuc_te>" in mgr_prompt and "4,100.00" in mgr_prompt
     # Thu thập chỉ chọn tin; Phân tích và Nhận định vẫn nhận đủ bảng giá + lịch do code dựng.
     col = next(c for c in http.calls if COL in c["messages"][0]["content"])
     assert "Nhiệm vụ DUY NHẤT" in col["messages"][0]["content"]
@@ -228,7 +246,7 @@ def test_lean_report_tables_links_and_calendar_come_from_code():
         assert "| Vàng (XAU, futures) | 4,100.00 |" in prompt and "CPI m/m" in prompt and "Fed giữ lãi suất" in prompt
 
     sess.data.events = []          # không có sự kiện -> bỏ hẳn mục, không để model tự nghĩ ra
-    report = ManagerAgent(GroqBackend("k", "m", post=FakeHTTP(scripts()), sleep=lambda _: None), lean=True).run(sess)
+    report = ManagerAgent(GroqBackend("k", "m", post=FakeHTTP(lean_scripts()), sleep=lambda _: None), lean=True).run(sess)
     assert "📅" not in report
 
 
@@ -238,7 +256,7 @@ def test_truncated_worker_is_retried_then_trimmed():
     def cut(content):
         return 200, {"choices": [{"message": {"content": content}, "finish_reason": "length"}], "usage": {}}
 
-    s = scripts()
+    s = lean_scripts()
     s[STR] = [cut("### 💵 USD\n- **Lý do:** a\n- **Kịch"), text("### 💵 USD\n- **Lý do:** gọn")]
     http = FakeHTTP(s)
     report = ManagerAgent(GroqBackend("k", "m", post=http, sleep=lambda _: None), lean=True).run(session())
@@ -246,26 +264,79 @@ def test_truncated_worker_is_retried_then_trimmed():
     retry = [c for c in http.calls if STR in c["messages"][0]["content"]][1]
     assert "bị cắt giữa chừng" in retry["messages"][1]["content"]
 
-    s = scripts()
+    s = lean_scripts()
     s[STR] = [cut("### 💵 USD\n- **Lý do:** a\n### 🥇 Vàng\n- **Kịch"), cut("### 💵 USD\n- **Lý")]
     report = ManagerAgent(GroqBackend("k", "m", post=FakeHTTP(s), sleep=lambda _: None), lean=True).run(session())
     assert "- **Lý do:** a" in report and "**Kịch" not in report and "🥇 Vàng" not in report
     assert drop_cut_tail("một dòng") == "một dòng"
 
 
-def test_lean_manager_cannot_reassign_and_made_up_news_lines_are_dropped():
-    s = scripts()
-    s[MGR] = [call("a", "assign_collector", {"instructions": "x"}), call("b", "assign_collector", {"instructions": "làm lại"}), *s[MGR][1:]]
-    s[COL] = [text("### 💱 USD & ngoại hối\n- **DXY lên 0.5%:** tự chế, không có mã\n- **Giá vàng Hà Nội:** 103 triệu/oz\n"
-                   "**Vĩ mô & NHTW**\n- **Fed giữ lãi suất:** không đổi [T1]\n- **Lặp lại:** cùng tin [T1]\n"
-                   "### 🪙 Crypto\n- **Mã lạ:** x [T9]")]
+def test_lean_clean_news_fixes_broken_headings_and_zero_width_refs():
+    s = lean_scripts()
+    s[COL] = [text(
+        "**### 💱 USD & ngoại hối**\n"
+        "- **DXY lên 0.5%:** tự chế, không có mã\n"
+        "**📊 **Vĩ mô & NHTW**\n"
+        "- **Fed giữ lãi suất:** không đổi [\u200bT1]\n"
+        "- **Lặp lại:** cùng tin [T1]\n"
+        "### 🪙 Crypto\n"
+        "- **Mã lạ:** x [T9]"
+    )]
     http = FakeHTTP(s)
     sess = session()
     sess.data = lean_data()
     report = ManagerAgent(GroqBackend("k", "m", post=http, sleep=lambda _: None), lean=True).run(sess)
-    assert len([c for c in http.calls if COL in c["messages"][0]["content"]]) == 1   # không chạy lại Thu thập
+    assert len([c for c in http.calls if COL in c["messages"][0]["content"]]) == 1
     news = report[report.index("## 📰 Tin chính"):report.index("## 💵")]
-    assert news.strip().split("\n")[2:] == ["**Vĩ mô & NHTW**", "- **Fed giữ lãi suất:** không đổi ([CNBC](https://cnbc.com/fed))"]
+    assert news.strip().split("\n")[2:] == [
+        "**📊 Vĩ mô & NHTW**",
+        "- **Fed giữ lãi suất:** không đổi ([CNBC](https://cnbc.com/fed))",
+    ]
+
+
+def test_lean_critic_and_summary_price_hallucination_guard():
+    CRI = "**Agent Kiểm duyệt & Phản biện**"
+    s = lean_scripts()
+    # Quản lý lần đầu bịa giá vàng 1.945 (khi giá thật là 4.100) -> tự yêu cầu viết lại
+    s[MGR] = [
+        text("## 📌 Tóm tắt nhanh\n- **Vàng:** hỗ trợ 1.945 USD/oz."),
+        text("## 📌 Tóm tắt nhanh\n- **Vàng:** tăng +2.5% quanh 4.100 USD/oz."),
+    ]
+    s[STR] = [text("### 🎯 Bảng sức mạnh\n| Tài sản | Điểm |\n|---|---|\n| Vàng | +3 |\n### 🥇 Vàng — Điểm +3 · Xu hướng: Tăng\n- **Hỗ trợ / Kháng cự:** 1,900 / 2,000")]
+    s[CRI] = [text("### 🎯 Bảng sức mạnh\n| Tài sản | Điểm |\n|---|---|\n| Vàng | +1 |\n### 🥇 Vàng — Điểm +1 · Xu hướng: Tăng nhẹ\n- **Hỗ trợ / Kháng cự:** 4,000 / 4,200")]
+    http = FakeHTTP(s)
+    sess = session()
+    sess.data = lean_data()
+    sess.feedback = "Tài sản đang dự báo kém: Vàng (2/10)"
+    report = ManagerAgent(GroqBackend("k", "m", post=http, sleep=lambda _: None), lean=True, enable_critic=True).run(sess)
+
+    # Critic đã nhận cảnh báo lỗi S/R lệch >25% và bản sửa của Critic được dùng trong báo cáo
+    cri_prompt = next(c for c in http.calls if CRI in c["messages"][0]["content"])["messages"][1]["content"]
+    assert "LỖI BẮT BUỘC SỬA" in cri_prompt and "1,900" in cri_prompt and "<hieu_suat_gan_day>" in cri_prompt
+    assert "4,000 / 4,200" in report and "1,900 / 2,000" not in report
+    # Tóm tắt nhanh đã được sửa lại từ 1.945 -> 4.100
+    assert "4.100 USD/oz" in report and "1.945" not in report
+
+
+def test_fallback_backend_switches_provider_on_failure():
+    from market_agents.backends.fallback import FallbackBackend
+    from market_agents.llm import AgentResult
+
+    class BrokenBackend:
+        model = "broken-model"
+
+        def run(self, agent, prompt):
+            raise AgentError("quota exhausted")
+
+    class GoodBackend:
+        model = "backup-gemini"
+
+        def run(self, agent, prompt):
+            return AgentResult(text="OK từ backup")
+
+    fb = FallbackBackend(BrokenBackend(), [("gemini", GoodBackend)])
+    out = fb.run(Agent(name="x", system="X"), "hi")
+    assert out.text == "OK từ backup" and fb.model == "backup-gemini"
 
 
 def test_yield_change_is_shown_in_points():

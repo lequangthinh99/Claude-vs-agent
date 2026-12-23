@@ -37,7 +37,20 @@ class Settings:
     def lean(self) -> bool:
         return self.lean_mode if self.lean_mode is not None else self.provider == "groq"
 
+    @property
+    def available_providers(self) -> list[str]:
+        """Danh sách nhà cung cấp có API key theo thứ tự ưu tiên."""
+        out: list[str] = []
+        if os.getenv("ANTHROPIC_API_KEY"):
+            out.append("claude")
+        if self.groq_api_key:
+            out.append("groq")
+        if self.gemini_api_key:
+            out.append("gemini")
+        return out
+
     provider: str = field(default_factory=_default_provider)
+    explicit_provider: str = field(default_factory=lambda: os.getenv("MARKET_AGENTS_PROVIDER", "").strip().lower())
     claude_model: str = field(default_factory=lambda: os.getenv("MARKET_AGENTS_MODEL", "claude-opus-5-5"))
     gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
     gemini_api_key: str = field(default_factory=_gemini_key)
@@ -52,6 +65,9 @@ class Settings:
     )
     use_datafeeds: bool = field(
         default_factory=lambda: os.getenv("MARKET_AGENTS_DATAFEEDS", "1").strip() not in ("0", "false", "")
+    )
+    enable_critic: bool = field(
+        default_factory=lambda: os.getenv("MARKET_AGENTS_CRITIC", "1").strip().lower() not in ("0", "false", "no")
     )
     # Chế độ gọn: mặc định bật với Groq (giới hạn ~8.000 token/phút ở gói free).
     lean_mode: bool | None = field(default_factory=lambda: {

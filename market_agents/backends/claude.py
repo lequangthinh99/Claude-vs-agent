@@ -5,8 +5,6 @@ import json
 import logging
 from typing import Any
 
-import anthropic
-
 from ..config import Settings
 from ..llm import Agent, AgentError, AgentResult
 
@@ -23,6 +21,8 @@ class ClaudeBackend:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "ClaudeBackend":
+        import anthropic
+
         return cls(anthropic.Anthropic(), settings.claude_model)
 
     def _tools(self, agent: Agent) -> list[dict]:

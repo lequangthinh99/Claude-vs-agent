@@ -101,19 +101,24 @@ def run(session_kind: str | None = None, send: bool = True, hold: bool = False,
             raise AgentError(f"Chỉ lấy được {len(market_data.quotes)} mã giá (cần ≥ {MIN_QUOTES}) — "
                              "không tạo bản tin để tránh số liệu bịa.")
     stem = filename.removesuffix(".md")
-    session = Session(kind=kind, now=now, previous_report=latest_previous_report(settings, filename),
-                      market_data=datafeeds.render_data(market_data) if market_data else None,
-                      data=market_data,
-                      scorecard=tracking.scorecard(settings, market_data, stem) if market_data else "")
+    session = Session(
+        kind=kind,
+        now=now,
+        previous_report=latest_previous_report(settings, filename),
+        market_data=datafeeds.render_data(market_data) if market_data else None,
+        data=market_data,
+        scorecard=tracking.scorecard(settings, market_data, stem) if market_data else "",
+        feedback=tracking.performance_feedback(settings, market_data, stem),
+    )
     backend = backend or make_backend(settings)
-    log.info("Nhà cung cấp AI: %s (model %s)%s", settings.provider, backend.model,
-             " — chế độ gọn" if settings.lean else "")
-    manager = ManagerAgent(backend, lean=settings.lean)
+    log.info("Nhà cung cấp AI: %s (model %s)%s%s", settings.provider, backend.model,
+             " — chế độ gọn" if settings.lean else "",
+             " + phản biện" if settings.enable_critic else "")
+    manager = ManagerAgent(backend, lean=settings.lean, enable_critic=settings.enable_critic)
     report = manager.run(session)
 
     path = save_report(settings, filename, report)
-    if market_data:
-        tracking.save_snapshot(settings, stem, market_data, report)
+    snap_path = tracking.save_snapshot(settings, stem, market_data, report) if market_data else None
     if send:
         if hold:
             wait = seconds_until_slot(session, datetime.now(settings.timezone))
@@ -125,8 +130,10 @@ def run(session_kind: str | None = None, send: bool = True, hold: bool = False,
                 time.sleep(wait)
         sent = deliver(settings, session.title, report)
         if not sent and configured_channels(settings):
-            # Xoá file để lần chạy dự phòng (--skip-if-done) không tưởng là đã gửi xong.
+            # Xoá cả báo cáo lẫn ảnh chụp để lần chạy dự phòng (--skip-if-done) không tưởng là đã gửi xong.
             path.unlink(missing_ok=True)
+            if snap_path:
+                snap_path.unlink(missing_ok=True)
             raise DeliveryError("Đã tạo bản tin nhưng không gửi được qua kênh nào "
                                 f"({', '.join(configured_channels(settings))}).")
     return report

@@ -58,3 +58,38 @@ def test_scorecard_compares_previous_scores_with_price_moves(tmp_path):
     assert "3/5 (60%)" in card and "bản tin chiều 02/11" in card
     # Phiên đang chạy lại (đã có ảnh chụp của chính nó) không tự chấm mình.
     assert "chiều 02/11" not in tracking.scorecard(settings, data(**{"GC=F": 1.0, "DX-Y.NYB": 1.0}), "2026-11-02-evening")
+
+
+def test_json_scores_adaptive_flat_and_performance_feedback(tmp_path):
+    settings = Settings(reports_dir=tmp_path, use_datafeeds=False)
+    # Đọc khối JSON <!-- SCORES: ... -->
+    assert tracking.extract_scores('<!-- SCORES: {"DX-Y.NYB": 1, "GC=F": -2, "BTC-USD": 0} -->') == {
+        "DX-Y.NYB": 1, "GC=F": -2, "BTC-USD": 0
+    }
+    # BTC biến động +0.5% bị coi là đi ngang (ngưỡng BTC = 1.0%), trong khi DXY +0.5% tính đúng
+    verdicts = tracking.evaluate(
+        {"prices": {"DX-Y.NYB": 100.0, "BTC-USD": 50000.0}, "scores": {"DX-Y.NYB": 2, "BTC-USD": 2}},
+        {"DX-Y.NYB": 100.5, "BTC-USD": 50250.0},
+    )
+    by_sym = {v.symbol: v.result for v in verdicts}
+    assert by_sym["DX-Y.NYB"] == "đúng" and by_sym["BTC-USD"] == "đi ngang"
+
+    # Tạo 8 phiên có hành vi đuổi giá + không cho điểm 0 + hay sai ở Bạc -> feedback phải cảnh báo đủ 3 ý
+    prices_seq = [
+        (100.0, 40.0), (101.0, 41.0), (100.0, 40.0), (101.0, 41.0),
+        (100.0, 40.0), (101.0, 41.0), (100.0, 40.0), (101.0, 41.0),
+    ]
+    for i, (dxy, silver) in enumerate(prices_seq):
+        day = f"2026-11-{i // 2 + 1:02d}-{'morning' if i % 2 == 0 else 'evening'}"
+        # Luôn chấm cùng chiều biến động vừa xảy ra (đuổi giá -> kỳ sau đảo chiều nên sai)
+        sc = 2 if i % 2 == 1 else -2
+        rep = f"| USD | {sc:+d} |\n| Bạc | {sc:+d} |"
+        tracking.save_snapshot(settings, day, data(**{"DX-Y.NYB": dxy, "SI=F": silver}), rep)
+
+    fb = tracking.performance_feedback(settings, data(**{"DX-Y.NYB": 100.0, "SI=F": 40.0}), "2026-11-05-morning")
+    assert "Tài sản đang dự báo kém" in fb and "Bạc" in fb
+    assert "Cảnh báo đuổi giá" in fb
+    assert "điểm 0 quá thấp" in fb
+    card = tracking.scorecard(settings, data(**{"DX-Y.NYB": 100.0, "SI=F": 40.0}), "2026-11-05-morning")
+    assert "Xu hướng trung hạn" in card or "Tỷ lệ đúng chiều" in card
+

@@ -21,6 +21,7 @@ MGR = "**Agent Quản lý**"
 COL = "**Agent Thu thập Thông tin Thị trường**"
 ANA = "**Agent Phân tích Tài chính**"
 STR = "**Agent Nhận định Thị trường**"
+CRI = "**Agent Kiểm duyệt & Phản biện**"
 
 
 def text(t):
@@ -83,6 +84,7 @@ def manager_scripts(final="# BÁO CÁO CUỐI"):
         ],
         ANA: [msg("end_turn", text("PHÂN TÍCH"))],
         STR: [msg("end_turn", text("NHẬN ĐỊNH"))],
+        CRI: [msg("end_turn", text("NHẬN ĐỊNH ĐÃ KIỂM DUYỆT"))],
     }
 
 
@@ -237,12 +239,17 @@ def test_hold_is_capped(tmp_path, monkeypatch):
 
 
 def test_failed_delivery_is_an_error_and_allows_retry(tmp_path, monkeypatch):
-    settings = Settings(reports_dir=tmp_path, use_datafeeds=False,
+    from market_agents.datafeeds import MarketData, Quote
+
+    settings = Settings(reports_dir=tmp_path, provider="claude", lean_mode=False,
                         telegram_bot_token="t", telegram_chat_id="1", smtp_host="", email_to="")
+    monkeypatch.setattr(main_mod.datafeeds, "collect_data", lambda now, **k: MarketData(
+        now=now, quotes=[Quote("Vàng", "GC=F", 4000.0, None, now)]))
     monkeypatch.setattr(main_mod, "deliver", lambda *a: [])
     with pytest.raises(main_mod.DeliveryError):
         main_mod.run("morning", settings=settings, backend=ClaudeBackend(FakeClient(manager_scripts()), "m"))
     assert not main_mod.already_done(settings, "morning")
+    assert not list((tmp_path / "data").glob("*-morning.json"))
     # Không cấu hình kênh nào (chạy thử trên máy): không coi là lỗi, vẫn giữ file.
     local = Settings(reports_dir=tmp_path, use_datafeeds=False, telegram_bot_token="", telegram_chat_id="",
                      smtp_host="", email_to="")
