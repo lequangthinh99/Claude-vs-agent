@@ -148,8 +148,9 @@ def test_gemini_non_retryable_error_raises():
 
 
 def test_provider_auto_selection(monkeypatch):
-    monkeypatch.delenv("MARKET_AGENTS_PROVIDER", raising=False)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for var in ("MARKET_AGENTS_PROVIDER", "ANTHROPIC_API_KEY", "GITHUB_MODELS_TOKEN",
+                "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "g")
     assert Settings().provider == "gemini"
     assert isinstance(make_backend(Settings()), GeminiBackend)
@@ -157,3 +158,28 @@ def test_provider_auto_selection(monkeypatch):
     assert Settings().provider == "claude"
     monkeypatch.setenv("MARKET_AGENTS_PROVIDER", "gemini")
     assert Settings().provider == "gemini"
+
+
+def test_gemini_falls_back_to_backup_model_on_503():
+    overloaded = errors.ServerError(503, {"error": {"code": 503, "message": "high demand"}})
+    models_seen = []
+
+    class ModelAwareGenai:
+        def __init__(self):
+            self.models = SimpleNamespace(generate_content=self._generate)
+
+        def _generate(self, model, contents, config):
+            models_seen.append(model)
+            if model == "gemini-3.8-flash":
+                raise overloaded
+            return reply(t.Part(text=f"OK từ {model}"))
+
+    sleeps = []
+    be = GeminiBackend(ModelAwareGenai(), "gemini-3.8-flash",
+                       fallback_models=["gemini-2.5-flash"], sleep=sleeps.append)
+    out = be.run(Agent(name="x", system="X"), "hi")
+    assert out.text == "OK từ gemini-2.5-flash"
+    assert be.model == "gemini-2.5-flash"
+    assert models_seen == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-2.5-flash"]
+    assert sleeps == [5.0]
+

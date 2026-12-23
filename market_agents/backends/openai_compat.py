@@ -67,11 +67,15 @@ class OpenAICompatBackend:
             ]
         return body
 
+    def _extra_headers(self) -> dict[str, str]:
+        return {}
+
     def _complete_one(self, agent: Agent, body: dict) -> dict:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
             "X-Title": "market-agents",
+            **self._extra_headers(),
         }
         delay = 10.0
         for attempt in range(1, MAX_RETRIES + 1):

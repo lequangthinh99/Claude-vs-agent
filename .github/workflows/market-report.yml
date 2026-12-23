@@ -18,9 +18,9 @@ on:
         required: false
         default: ""
       provider:
-        description: "Nhà cung cấp AI (auto = tự chọn theo key có sẵn)"
+        description: "Nhà cung cấp AI (auto = Claude > GitHub Models > Groq > OpenRouter > Gemini, tự động dự phòng)"
         type: choice
-        options: [auto, groq, gemini, claude]
+        options: [auto, github, groq, openrouter, gemini, claude]
         default: auto
       mode:
         description: "report = tạo bản tin; check-models = kiểm tra model AI (1 request/model); check-feeds = kiểm tra nguồn dữ liệu miễn phí (không gọi AI)"
@@ -44,9 +44,10 @@ on:
 
 permissions:
   contents: write
+  models: read
 
 concurrency:
-  group: market-report-${{ github.event.inputs.mode || 'report' }}-${{ github.event.inputs.dry_run || 'no' }}
+  group: market-report-${{ github.event.inputs.mode || 'report' }}-${{ github.event.inputs.dry_run == 'yes' && format('dry-{0}', github.event.inputs.provider || 'auto') || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -78,16 +79,24 @@ jobs:
       - name: Chạy hệ thống agent
         if: github.event.inputs.mode != 'check-models' && github.event.inputs.mode != 'check-feeds'
         env:
-          # Chỉ cần MỘT key. Tự chọn theo thứ tự: Claude > Groq > Gemini
-          # (hoặc đặt biến MARKET_AGENTS_PROVIDER trong Settings -> Variables).
+          # Tự chọn theo thứ tự: Claude > GitHub Models > Groq > OpenRouter > Gemini
+          # (khi auto có ≥ 2 nguồn sẽ tự động chuyển dự phòng nếu nguồn chính lỗi).
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_MODEL: ${{ vars.GITHUB_MODEL }}
+          GITHUB_FALLBACK_MODELS: ${{ vars.GITHUB_FALLBACK_MODELS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
+          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MARKET_AGENTS_MODEL: ${{ vars.MARKET_AGENTS_MODEL || 'claude-opus-5-5' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_AI_API }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
           GROQ_FALLBACK_MODELS: ${{ vars.GROQ_FALLBACK_MODELS }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          OPENROUTER_FALLBACK_MODELS: ${{ vars.OPENROUTER_FALLBACK_MODELS }}
           MARKET_AGENTS_CRITIC: ${{ vars.MARKET_AGENTS_CRITIC || '1' }}
+          MARKET_AGENTS_LEAN: ${{ vars.MARKET_AGENTS_LEAN }}
           # Ưu tiên: lựa chọn khi chạy tay > biến MARKET_AGENTS_PROVIDER > tự chọn
           MARKET_AGENTS_PROVIDER: ${{ (github.event.inputs.provider != '' && github.event.inputs.provider != 'auto') && github.event.inputs.provider || vars.MARKET_AGENTS_PROVIDER }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

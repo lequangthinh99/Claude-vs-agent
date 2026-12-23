@@ -24,9 +24,10 @@ THINKING_LEVELS = {"low": "MINIMAL", "medium": "LOW", "high": "MEDIUM", "xhigh":
 
 
 class GeminiBackend:
-    def __init__(self, client: Any, model: str, sleep=time.sleep):
+    def __init__(self, client: Any, model: str, fallback_models: list[str] | None = None, sleep=time.sleep):
         self.client = client
         self.model = model
+        self.fallback_models = list(fallback_models or [])
         self._sleep = sleep
         self.search_blocked = False   # nhớ lại khi Google Search bị từ chối, đỡ phí lượt thử
         self.thinking_supported = True
@@ -42,7 +43,7 @@ class GeminiBackend:
             api_key=settings.gemini_api_key,
             http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
         )
-        return cls(client, settings.gemini_model)
+        return cls(client, settings.gemini_model, fallback_models=settings.gemini_fallback_models)
 
     def _config(self, agent: Agent):
         from google.genai import types
@@ -74,21 +75,18 @@ class GeminiBackend:
     def _has_search(config) -> bool:
         return any(getattr(t, "google_search", None) is not None for t in (config.tools or []))
 
-    def _generate(self, agent: Agent, contents: list, config) -> tuple[Any, Any]:
-        """Gọi Gemini, tự thử lại khi bị giới hạn. Trả về (response, config đang dùng).
-
-        Gói miễn phí có thể không cho dùng Google Search (luôn trả 429). Khi request có search
-        bị 429 liên tiếp SEARCH_FALLBACK_AFTER lần, bỏ công cụ search và tiếp tục với dữ liệu
-        đã được cung cấp trong prompt.
-        """
+    def _generate_one(self, agent: Agent, model: str, contents: list, config,
+                      has_fallback: bool = False) -> tuple[Any, Any]:
+        """Gọi một model Gemini cụ thể. Nếu còn model dự phòng phía sau, chuyển sớm sau 2 lần 503/504/429."""
         from google.genai import errors
 
-        delay = 15.0
+        max_attempts = 2 if has_fallback else MAX_RETRIES
+        delay = 5.0 if has_fallback else 15.0
         search_429 = 0
-        for attempt in range(1, MAX_RETRIES + 1):
+        for attempt in range(1, max_attempts + 1):
             try:
                 response = self.client.models.generate_content(
-                    model=self.model, contents=contents, config=config
+                    model=model, contents=contents, config=config
                 )
                 return response, config
             except errors.APIError as exc:
@@ -101,21 +99,44 @@ class GeminiBackend:
                         self.search_blocked = True
                         config = config.model_copy(update={"tools": None})
                         continue
-                if exc.code == 400 and config.thinking_config is not None and "think" in message.lower():
-                    log.warning("[%s] Model không hỗ trợ thinking_level, bỏ cấu hình này.", agent.name)
+                if exc.code == 400 and config.thinking_config is not None and (
+                    "think" in message.lower() or "level" in message.lower()
+                ):
+                    log.warning("[%s] Model %s không hỗ trợ thinking_level, bỏ cấu hình này.", agent.name, model)
                     self.thinking_supported = False
                     config = config.model_copy(update={"thinking_config": None})
                     continue
-                if exc.code not in RETRY_STATUS or attempt == MAX_RETRIES:
-                    raise AgentError(f"[{agent.name}] Gemini lỗi {exc.code}: {message}") from exc
-                log.warning("[%s] Gemini %s (%s), chờ %.0fs rồi thử lại (%d/%d)",
-                            agent.name, exc.code, message[:200], delay, attempt, MAX_RETRIES)
+                if exc.code not in RETRY_STATUS or attempt == max_attempts:
+                    raise AgentError(f"[{agent.name}] Gemini ({model}) lỗi {exc.code}: {message}") from exc
+                log.warning("[%s] Gemini %s %s (%s), chờ %.0fs rồi thử lại (%d/%d)",
+                            agent.name, model, exc.code, message[:200], delay, attempt, max_attempts)
                 self._sleep(delay)
                 delay = min(delay * 2, 120.0)
             except Exception as exc:  # noqa: BLE001 - timeout mạng: thử lại
-                if "timeout" not in type(exc).__name__.lower() or attempt == MAX_RETRIES:
+                if "timeout" not in type(exc).__name__.lower():
                     raise
-                log.warning("[%s] Gemini quá thời gian chờ, thử lại (%d/%d)", agent.name, attempt, MAX_RETRIES)
+                if attempt == max_attempts:
+                    raise AgentError(f"[{agent.name}] Gemini ({model}) quá thời gian chờ: {exc}") from exc
+                log.warning("[%s] Gemini (%s) quá thời gian chờ, thử lại (%d/%d)",
+                            agent.name, model, attempt, max_attempts)
+        raise AssertionError("unreachable")
+
+    def _generate(self, agent: Agent, contents: list, config) -> tuple[Any, Any]:
+        """Thử model chính; nếu quá tải (503/504) hoặc không khả dụng (404), chuyển sang model dự phòng."""
+        candidates = [self.model, *(m for m in self.fallback_models if m != self.model)]
+        for i, model in enumerate(candidates):
+            has_more = i < len(candidates) - 1
+            try:
+                response, config = self._generate_one(agent, model, contents, config, has_fallback=has_more)
+                if model != self.model:
+                    log.info("[%s] Đã chuyển sang model Gemini dự phòng %s", agent.name, model)
+                    self.model = model
+                return response, config
+            except AgentError as exc:
+                if not has_more:
+                    raise
+                log.warning("[%s] Gemini model %s lỗi (%s) -> chuyển sang %s",
+                            agent.name, model, str(exc)[:200], candidates[i + 1])
         raise AssertionError("unreachable")
 
     def run(self, agent: Agent, prompt: str) -> AgentResult:
