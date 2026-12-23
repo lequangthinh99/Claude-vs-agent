@@ -66,18 +66,17 @@ Mỗi bản tin được lưu vào `reports/` và bản gần nhất được đ
 
 ## Chọn nhà cung cấp AI
 
-| | Groq (gpt-oss-120b, mặc định) | Gemini Flash | Claude |
-|---|---|---|---|
-| Chi phí | Miễn phí (giới hạn ~8.000 token/phút) | Có gói miễn phí | Trả phí theo token |
-| Tìm web | Không (dùng giá + tin RSS miễn phí) | Gói free thường bị chặn | Web search + đọc trang |
-| Key | `GROQ_API_KEY` — console.groq.com/keys | `GEMINI_API_KEY` — aistudio.google.com/apikey | `ANTHROPIC_API_KEY` |
+| | GitHub Models | Groq (gpt-oss-120b) | OpenRouter (`:free`) | Gemini Flash | Claude |
+|---|---|---|---|---|---|
+| Chi phí | Miễn phí (chạy sẵn trên Actions bằng `models: read`) | Miễn phí (~8.000 TPM) | Miễn phí (`openrouter/free`) | Có gói miễn phí | Trả phí theo token |
+| Model mặc định | `openai/gpt-4.1` → `gpt-4.1-mini` | `openai/gpt-oss-120b` → `qwen3.8-27b` | `openrouter/free` → `llama-3.3-70b:free` | `gemini-3.8-flash` → `gemini-3.5-flash-lite` | `claude-opus-5-5` |
+| Tìm web | Dùng dữ liệu + kỹ thuật từ code | Dùng dữ liệu + kỹ thuật từ code | Dùng dữ liệu + kỹ thuật từ code | Google Search (tự bỏ nếu 429) | Web search + đọc trang |
+| Key | `GITHUB_MODELS_TOKEN` (tự động trên Actions) | `GROQ_API_KEY` | `OPENROUTER_API_KEY` | `GEMINI_API_KEY` | `ANTHROPIC_API_KEY` |
 
-Với Groq, hệ thống tự bật **chế độ gọn** để mỗi request nằm trong giới hạn token/phút của gói miễn phí.
-Kiểm tra model Groq nào dùng được: Actions → Run workflow → mode `check-models` (1 request nhỏ mỗi model).
+Với `github`, `groq`, `openrouter`, hệ thống tự bật **chế độ gọn** (pipeline 5 lượt, bảng giá/lịch/kỹ thuật do code dựng).
+Khi không chỉ định cứng `MARKET_AGENTS_PROVIDER`, hệ thống chọn theo thứ tự **Claude > GitHub Models > Groq > OpenRouter > Gemini** và **tự động chuyển sang nhà cung cấp dự phòng kế tiếp** (`FallbackBackend`) nếu nguồn chính lỗi hoặc hết hạn mức.
 
-Chỉ cần điền **một** key. Hệ thống tự chọn theo key có sẵn: Claude > Groq > Gemini. Muốn chỉ định rõ thì đặt `MARKET_AGENTS_PROVIDER=groq`, `gemini` hoặc `claude`.
-
-Với Gemini miễn phí: mỗi bản tin dùng khoảng 8–12 request. Gói miễn phí của các model Gemini 3.x có thể không cho dùng Google Search (luôn báo 429); khi đó hệ thống tự bỏ search và dựa vào dữ liệu miễn phí ở trên. Khi bị giới hạn tốc độ (lỗi 429), hệ thống tự chờ rồi thử lại. Hạn mức free thực tế của tài khoản xem trong AI Studio. Lưu ý: dữ liệu gửi qua gói miễn phí có thể được Google dùng để cải thiện sản phẩm.
+Muốn chỉ định cố định 1 nhà cung cấp thì đặt biến `MARKET_AGENTS_PROVIDER=github`, `groq`, `openrouter`, `gemini` hoặc `claude`. Kiểm tra an toàn không gửi Telegram bằng `Actions → Run workflow → dry_run: yes`.
 
 ## Cách 1 — Chạy tự động bằng GitHub Actions (khuyên dùng, không cần máy chủ)
 
